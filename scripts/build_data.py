@@ -29,6 +29,8 @@ SOURCES = [
 ]
 MIN_LAWS = {"法律": 500, "命令": 1000}  # 筆數太少代表下載有問題，就不要部署
 REQUEST_TIMEOUT = 300
+# 法務部網站偶爾會短暫連不上；每次失敗後等久一點再試，前後大約撐 15 分鐘
+RETRY_WAITS = [30, 60, 120, 240, 420]
 
 
 def force_ipv4():
@@ -43,7 +45,8 @@ def download(url):
     import urllib3
     force_ipv4()
     last_error = None
-    for attempt in range(1, 5):
+    attempts = len(RETRY_WAITS) + 1
+    for attempt in range(1, attempts + 1):
         try:
             try:
                 res = requests.get(url, timeout=REQUEST_TIMEOUT)
@@ -59,8 +62,11 @@ def download(url):
             return res.content
         except Exception as e:  # noqa: BLE001
             last_error = e
-            print(f"  第 {attempt} 次下載失敗：{e}")
-            time.sleep(20 * attempt)
+            print(f"  第 {attempt}/{attempts} 次下載失敗：{type(e).__name__}: {e}", flush=True)
+            if attempt < attempts:
+                wait = RETRY_WAITS[attempt - 1]
+                print(f"  {wait} 秒後重試", flush=True)
+                time.sleep(wait)
     raise RuntimeError(f"下載失敗：{url}（{last_error}）")
 
 
